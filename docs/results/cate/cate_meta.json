@@ -1,0 +1,9 @@
+{
+  "best_learner": "X-learner",
+  "uplift_learner": "X-learner",
+  "seed": 42,
+  "folds": 5,
+  "iters": 100,
+  "trees": 100,
+  "note": "uplift_curve.csv keeps 501 evenly spaced points of the full curve"
+}

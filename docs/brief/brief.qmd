@@ -51,7 +51,16 @@ format:
     #v(-0.55em) #line(length: 100%, stroke: 0.4pt + rgb("#999999"))
   ] },
   numbering: "1",
-  number-align: center,
+  footer: context {
+    set text(size: 8.5pt)
+    if counter(page).get().first() == 1 {
+      line(length: 28%, stroke: 0.4pt + rgb("#999999"))
+      v(-0.4em)
+      text(fill: rgb("#444444"))[Code, data and reproduction steps: #link("https://github.com/rkesseku/demand-forecasting-uplift")[github.com/rkesseku/demand-forecasting-uplift]]
+      v(-0.1em)
+    }
+    align(center, counter(page).display("1"))
+  },
 )
 #let keyresults(body) = block(width: 100%, inset: (x: 10pt, y: 8pt), stroke: (top: 0.6pt, bottom: 0.6pt), above: 1em, below: 1.2em)[
   #set text(size: 9.6pt)
@@ -68,8 +77,6 @@ format:
   #text(size: 11.5pt, style: "italic")[Forecast what will sell, then measure what a promotion actually caused]
   #v(0.9em)
   #text(size: 11pt)[Reagan Kesseku, Ph.D.]
-  #linebreak()
-  #text(size: 9.5pt)[Independent portfolio project #h(0.4em)·#h(0.4em) #link("https://github.com/rkesseku/demand-forecasting-uplift")[github.com/rkesseku/demand-forecasting-uplift]]
   #v(0.2em)
 ]
 #v(0.6em)
@@ -102,7 +109,7 @@ Retail and operations teams ask two different questions that are usually answere
 
 Expected demand raises both the chance that a promotion runs and the number of units sold (@fig-conf), so the arrow we care about, from promotion to units, is entangled with that shared cause.
 
-![Why a plain promo versus non-promo comparison misleads, and how large the error is on the seed-42 data.](figures/confounding.png){#fig-conf width=56%}
+![Why a plain promo versus non-promo comparison misleads, and how large the error is on the seed-42 data.](figures/confounding.png){#fig-conf width=66%}
 
 # Data and approach
 
@@ -112,7 +119,7 @@ Real data never reveal the true effect, so no one can tell whether an uplift met
 
 ## Architecture
 
-![Architecture: one synthetic data generator feeds a forecasting track (top) and a causal track (bottom), and both end in a generated report.](figures/architecture.png){#fig-arch width=64%}
+![Architecture: one synthetic data generator feeds a forecasting track (top) and a causal track (bottom), and both end in a generated report.](figures/architecture.png){#fig-arch width=70%}
 
 The source is about 1,560 lines across six modules (`data.py`, `features.py`, `forecast.py`, `causal.py`, `report.py`, `cli.py`) plus a pytest suite of 28 tests. Running `python -m demand_uplift report --seed 42` reproduces the whole analysis from one seed.
 
@@ -188,7 +195,7 @@ As Table 2 shows, the naive contrast overstates the effect by about 137%. The he
 
 **An honest note on the confidence intervals.** Six of the seven 95% intervals in Table 2 miss the true value. One data set cannot show whether that is bad luck, so I repeated the estimation on 50 freshly generated data sets (Table 3, Figure 3). With the default models, LinearDML, LinearDML-het, DRLearner and AIPW never covered the truth in 50 tries, and they overestimated it every time. Training the sales and promotion models longer, with early stopping on held-out data, cut the bias of the doubly robust estimators by 64% to 81%. Their coverage still only rose to 8% to 14%, because the remaining bias is three to four standard errors and the spread of the errors across data sets is 1.4 to 1.6 times the reported standard error. The causal forest covers 90% to 100% of the time only because its interval is more than ten times wider, and it is more biased than the doubly robust estimators. The other intervals should be read as lower bounds on uncertainty.
 
-![Coverage study over 50 data sets. Left: share of 95% intervals that contain the true ATE, with Wilson 95% bands and a dashed line at 0.95. Only the causal forest comes near nominal coverage. Right: each data set's error as a percentage of its true ATE. Early stopping (orange) pulls the doubly robust estimates toward zero error, but not all the way.](figures/coverage_study.png){#fig-cov width=76%}
+![Coverage study over 50 data sets. Left: share of 95% intervals that contain the true ATE, with Wilson 95% bands and a dashed line at 0.95. Only the causal forest comes near nominal coverage. Right: each data set's error as a percentage of its true ATE. Early stopping (orange) pulls the doubly robust estimates toward zero error, but not all the way.](figures/coverage_study.png){#fig-cov width=78%}
 
 ## Who benefits most
 
@@ -223,7 +230,7 @@ python -m venv .venv                                  # then activate it
 pip install -e ".[dev]"
 python -m demand_uplift report --seed 42 --out output  # about 3 to 5 minutes
 pytest -q
-cd docs/brief && python make_figures.py              # this brief's figures
+Rscript docs/brief/make_figures.R                     # this brief's figures
 ```
 
 # References {.unnumbered}
