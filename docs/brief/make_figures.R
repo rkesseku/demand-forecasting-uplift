@@ -1,13 +1,11 @@
 # Figures for brief.qmd. Run from the repository root:  Rscript docs/brief/make_figures.R
 #
-# Data sources (all committed under docs/):
-#   confounding       true ATE and naive estimate from the seed-42 run (docs/sample_report.md)
-#   coverage_study    docs/results/coverage_study.json and coverage_raw.csv
-#                     (`python -m demand_uplift coverage`)
-#   cate_diagnostics  docs/results/cate/*.csv, the seed-42 run_causal outputs behind the
-#                     report's CATE figure (`python docs/brief/export_cate_data.py`)
-#   backtest_metrics, causal_estimates   tables in docs/sample_report.md (seed-42 report)
-#   architecture      diagram, no data
+# Data sources (all committed under docs/results/m5/):
+#   m5_backtest    backtest_summary.json            (`python -m demand_uplift m5-backtest`)
+#   m5_forecast    forecasts_aggregate.csv + backtest_summary.json
+#   lift_study     lift_study.json and lift_raw.csv (`python -m demand_uplift m5-lift`)
+#   confounding    lift_study.json (mean true effect and naive estimate over the replicates)
+#   architecture   diagram, no data
 
 suppressPackageStartupMessages({
   library(jsonlite)
@@ -18,16 +16,14 @@ suppressPackageStartupMessages({
 args <- commandArgs(trailingOnly = FALSE)
 HERE <- dirname(normalizePath(sub("^--file=", "", args[grep("^--file=", args)])))
 source(file.path(HERE, "theme_brief.R"))
-RES <- file.path(HERE, "..", "results")
+RES <- file.path(HERE, "..", "results", "m5")
 OUT <- file.path(HERE, "figures")
 dir.create(OUT, showWarnings = FALSE)
 
-# Figures are saved at their printed size: text column 6.5 in times the qmd width= share.
 TEXTW <- 6.5
 NAVY <- BRIEF_PAL[["navy"]]; OCHRE <- BRIEF_PAL[["ochre"]]; BRICK <- BRIEF_PAL[["brick"]]
-SLATE <- BRIEF_PAL[["slate"]]
+SLATE <- BRIEF_PAL[["slate"]]; TEAL <- BRIEF_PAL[["teal"]]
 
-# Several ggplots side by side in one PNG (no patchwork here, so plain grid viewports).
 save_side_by_side <- function(plots, rel_widths, file, width, height) {
   ragg::agg_png(file, width = width, height = height, units = "in", res = 300, background = "white")
   grid.newpage()
@@ -37,75 +33,65 @@ save_side_by_side <- function(plots, rel_widths, file, width, height) {
   invisible(dev.off())
 }
 
-# Markdown table under a given heading-free anchor line in docs/sample_report.md.
-read_md_table <- function(lines, first_col) {
-  start <- grep(paste0("^\\| ", first_col, " \\|"), lines)[1]
-  end <- start
-  while (end + 1 <= length(lines) && startsWith(lines[end + 1], "|")) end <- end + 1
-  rows <- lines[c(start, (start + 2):end)]
-  cells <- lapply(strsplit(sub("^\\|", "", sub("\\|$", "", rows)), "\\|"), trimws)
-  df <- as.data.frame(do.call(rbind, cells[-1]), stringsAsFactors = FALSE)
-  names(df) <- cells[[1]]
-  df
-}
-REPORT <- readLines(file.path(HERE, "..", "sample_report.md"), warn = FALSE)
-est <- read_md_table(REPORT, "method")
-for (k in c("estimate", "ci_low", "ci_high")) est[[k]] <- as.numeric(est[[k]])
-truth_line <- grep("Ground truth: ATE", REPORT, value = TRUE)
-TRUE_ATE <- as.numeric(sub(".*ATE = \\*\\*([0-9.]+)\\*\\*.*", "\\1", truth_line))
-TRUE_PLR <- as.numeric(sub(".*estimand = ([0-9.]+)\\).*", "\\1", truth_line))
+bt <- fromJSON(file.path(RES, "backtest_summary.json"))
+lift <- fromJSON(file.path(RES, "lift_study.json"))
+LABEL <- c(SeasonalNaive = "Seasonal naive", AutoETS = "AutoETS", AutoARIMA_x = "AutoARIMA (x)",
+           Prophet = "Prophet", XGBoost = "XGBoost (global)", LightGBM = "LightGBM (global)",
+           Ensemble = "Ensemble")
+MLAB <- c(naive = "Naive difference", ols_cluster = "OLS, clustered SE",
+          aipw_row_iid = "AIPW, row folds, i.i.d. SE", aipw_group_iid = "AIPW, series folds, i.i.d. SE",
+          aipw_group_cluster = "AIPW, series folds, clustered SE",
+          aipw_cluster_boot = "AIPW, series bootstrap",
+          plr_group_cluster = "PLR-DML, clustered SE")
 
 # ---------- architecture ----------
 box <- function(id, x0, y0, w, h, label, kind = "main")
   data.frame(id = id, x = x0 + w / 2, y = y0 + h / 2, w = w, h = h, label = label, kind = kind)
 nodes <- rbind(
-  box("data", 0.2, 2.0, 2.0, 1.0, "data.py\nSynthetic generator\n(confounded promos,\nknown true effect)", "accent"),
-  box("feat", 2.7, 3.45, 2.2, 1.1, "features.py (XGBoost)\nLeakage-safe lags\n(every lag ≥ horizon)"),
-  box("fc", 5.3, 3.45, 2.6, 1.1, "forecast.py\nSeasonalNaive, AutoETS,\nAutoARIMA, Prophet,\nXGBoost+CQR, Ensemble"),
-  box("bt", 8.2, 3.45, 1.6, 1.1, "Rolling-origin\nbacktest\nMASE, sMAPE,\ncoverage"),
-  box("causal", 2.7, 0.4, 2.2, 1.5, "causal.py\nNaive, regression, DML,\nDR learner, causal forest,\nown AIPW, T-/X-learner"),
-  box("checks", 5.4, 0.4, 2.4, 1.5, "Checks against truth\nCATE calibration,\nuplift curve,\nDoWhy graph + 3 refuters"),
-  box("report", 8.2, 0.4, 1.6, 1.5, "report.py\nreport.md,\nresults.json,\nfigures", "accent")
+  box("raw", 0.2, 1.95, 1.9, 1.1, "M5 raw files\n(Walmart, 30,490\nitem-store series)", "accent"),
+  box("panel", 2.6, 3.45, 2.1, 1.1, "m5.py\nCA_1: top 300 items\n+ dept, cat, total"),
+  box("fc", 5.1, 3.45, 2.7, 1.1, "m5_forecast.py\nSeasonal naive, ETS, ARIMA,\nProphet, XGBoost, LightGBM\n(global, CQR), ensemble"),
+  box("bt", 8.2, 3.45, 1.6, 1.1, "5 origins x 28 d\nWRMSSE, RMSSE,\n80% coverage"),
+  box("pool", 2.6, 0.4, 2.1, 1.5, "Weekly pool\n1,000 CA series,\nreal sales, price,\nSNAP, events"),
+  box("sim", 5.1, 0.4, 2.7, 1.5, "semisynth.py\nplanted, confounded promo\nwith known lift; naive, OLS,\nAIPW, PLR-DML"),
+  box("cov", 8.2, 0.4, 1.6, 1.5, "200 replicates\nbias, RMSE,\n95% coverage", "accent")
 )
 edges <- data.frame(
-  x    = c(2.2, 4.9, 7.9, 2.2, 4.9, 7.8, 9.0, 2.2),
-  y    = c(2.75, 4.0, 4.0, 2.25, 1.15, 1.15, 3.45, 2.6),
-  xend = c(2.7, 5.3, 8.2, 2.7, 5.4, 8.2, 9.0, 5.9),
-  yend = c(3.9, 4.0, 4.0, 1.3, 1.15, 1.15, 1.9, 3.45)
+  x    = c(2.1, 4.7, 7.8, 2.1, 4.7, 7.8),
+  y    = c(2.75, 4.0, 4.0, 2.25, 1.15, 1.15),
+  xend = c(2.6, 5.1, 8.2, 2.6, 5.1, 8.2),
+  yend = c(3.9, 4.0, 4.0, 1.3, 1.15, 1.15)
 )
 heads <- data.frame(x = 0.2, y = c(4.55, 1.55),
-                    label = c("Question 1:\nhow much will\nwe sell?\n(forecasting, top row)",
-                              "Question 2:\nwhat did the\npromo cause?\n(causal, bottom row)"))
-ang <- atan2(3.45 - 2.6, 5.9 - 2.2) * 180 / pi
+                    label = c("Question 1:\nhow much will\nwe sell?", "Question 2:\nwhat did the\npromo cause?"))
 p <- diagram_brief(nodes, edges, xlim = c(0, 10), ylim = c(-0.1, 4.75), size = 2.05) +
   geom_text(data = heads, aes(x = x, y = y, label = label), hjust = 0, vjust = 1,
             family = BRIEF_FONT, fontface = "bold", colour = BRIEF_INK, size = 2.25, lineheight = 0.95) +
-  annotate("text", x = 3.9, y = 2.86, label = "raw series (statsforecast, Prophet)", angle = ang,
-           family = BRIEF_FONT, colour = BRIEF_MUTE, size = 2.0, vjust = 1, fontface = "italic") +
-  annotate("text", x = 5.0, y = 0.05, label = "CLI: python -m demand_uplift {generate, backtest, causal, coverage, report}",
+  annotate("text", x = 5.0, y = 0.05, label = "CLI: python -m demand_uplift {m5-backtest, m5-lift}",
            family = BRIEF_FONT, colour = BRIEF_MUTE, size = 2.05, fontface = "italic")
 w <- 0.70 * TEXTW
 save_brief(p, file.path(OUT, "architecture.png"), width = w, height = w * 4.85 / 10)
 
-# ---------- confounding ----------
-true_eff <- TRUE_ATE                       # 23.989
-naive <- est$estimate[est$method == "naive"]  # 56.829
+# ---------- confounding (lift study averages) ----------
+summ <- lift$summary
+true_eff <- lift$truth$ate
+naive <- true_eff + summ$mean_bias[summ$method == "naive"]
 dag_nodes <- rbind(
-  box("conf", 1.9, 4.2, 6.2, 1.3, "Expected demand\n(season, weekday, store, price)", "accent"),
-  box("promo", 0.3, 0.6, 2.8, 1.2, "Promotion\nrunning?"),
+  box("conf", 1.6, 4.2, 6.8, 1.3, "Expected demand\n(recent and last-year sales, price cuts, events, SNAP)", "accent"),
+  box("promo", 0.3, 0.6, 2.8, 1.2, "Promotion\nthis week?"),
   box("units", 6.9, 0.6, 2.8, 1.2, "Units sold")
 )
 dag_nodes$kind <- c("accent", "main", "main")
-dag <- diagram_brief(dag_nodes, NULL, xlim = c(0, 10), ylim = c(0.3, 5.7), size = 2.35) +
+dag <- diagram_brief(dag_nodes, NULL, xlim = c(0, 10), ylim = c(0.3, 5.7), size = 2.2) +
   annotate("segment", x = c(4.4, 5.6), y = 4.2, xend = c(2.4, 7.6), yend = 1.8, colour = BRICK,
            linewidth = 0.7, arrow = arrow(length = unit(0.14, "cm"), type = "closed")) +
   annotate("segment", x = 3.1, y = 1.2, xend = 6.9, yend = 1.2, colour = NAVY, linewidth = 0.9,
            arrow = arrow(length = unit(0.16, "cm"), type = "closed")) +
-  annotate("text", x = 5.0, y = 1.55, label = "true effect", colour = NAVY, family = BRIEF_FONT,
+  annotate("text", x = 5.0, y = 1.55, label = "planted effect", colour = NAVY, family = BRIEF_FONT,
            fontface = "bold", size = 2.3) +
-  annotate("text", x = c(1.2, 8.8), y = 3.25, colour = BRICK, family = BRIEF_FONT, size = 2.05,
+  annotate("text", x = c(1.2, 8.8), y = 3.25, colour = BRICK, family = BRIEF_FONT, size = 2.0,
            lineheight = 0.95,
-           label = c("promos are\nscheduled when\ndemand is high", "high demand\nraises sales\nanyway"))
+           label = c("promos land in\nweeks that would\nsell well anyway", "the same weeks\nsell more\nwithout a promo"))
 BAR_LAB <- c("True\neffect", "Naive\ncomparison")
 bars <- data.frame(what = factor(BAR_LAB, levels = BAR_LAB), value = c(true_eff, naive))
 over <- sprintf("+%.0f%%\ntoo high", 100 * (naive / true_eff - 1))
@@ -116,127 +102,89 @@ bar <- ggplot(bars, aes(what, value, fill = what)) +
   annotate("text", x = 2, y = naive / 2, label = over, colour = "white", family = BRIEF_FONT,
            fontface = "bold", size = 2.2, lineheight = 0.95) +
   scale_fill_manual(values = c(NAVY, BRICK), guide = "none") +
-  scale_y_continuous(limits = c(0, 66), breaks = seq(0, 60, 20), expand = expansion(mult = c(0, 0))) +
-  labs(x = NULL, y = "extra units per promo day") +
+  scale_y_continuous(limits = c(0, naive * 1.18), expand = expansion(mult = c(0, 0))) +
+  labs(x = NULL, y = "extra units per promo week") +
   theme_brief(base_size = 7.5) + theme(plot.margin = margin(8, 6, 4, 10))
 w <- 0.66 * TEXTW
 save_side_by_side(list(dag, bar), c(1.12, 1), file.path(OUT, "confounding.png"), w, 1.55)
 
-# ---------- coverage study ----------
-cov <- fromJSON(file.path(RES, "coverage_study.json"))$summary
-raw <- read.csv(file.path(RES, "coverage_raw.csv"))
-methods <- unique(cov$method)                           # top-to-bottom order
-yidx <- setNames(rev(seq_along(methods)), methods)
-MODES <- c(fixed = "default (≤100 rounds)", es = "early stopping (≤1,000 rounds)")
-OFF <- c(fixed = -0.17, es = 0.17)
-MODE_COL <- setNames(c(NAVY, OCHRE), MODES)
-PANELS <- c("Coverage of the true ATE (Wilson 95%)", "Error vs true ATE (%)")
-
-cv <- data.frame(panel = PANELS[1], mode = unname(MODES[cov$nuisance]),
-                 y = yidx[cov$method] + OFF[cov$nuisance],
-                 x = cov$coverage_ate, lo = cov$coverage_ate_lo, hi = cov$coverage_ate_hi)
-ML <- c("LinearDML", "LinearDML-het", "DRLearner", "CausalForestDML", "AIPW")
-rw <- raw[raw$method %in% ML, ]
-set.seed(1)
-dots <- data.frame(panel = PANELS[2], mode = unname(MODES[rw$nuisance]),
-                   x = 100 * (rw$estimate - rw$true_ate) / rw$true_ate,
-                   y = yidx[rw$method] + OFF[rw$nuisance] + runif(nrow(rw), -0.06, 0.06))
-dots$key <- paste(rw$method, rw$nuisance)
-mn <- aggregate(x ~ key, data = transform(dots, key = key), FUN = mean)
-mn$y <- yidx[sub(" .*", "", mn$key)] + OFF[sub(".* ", "", mn$key)]
-mn$panel <- PANELS[2]
-ref <- data.frame(panel = PANELS, x = c(0.95, 0), lt = c("nominal 0.95", "zero error"))
-for (d in c("cv", "dots", "mn", "ref")) {
-  tmp <- get(d); tmp$panel <- factor(tmp$panel, levels = PANELS); assign(d, tmp)
-}
-p <- ggplot() +
+# ---------- M5 backtest ----------
+wr <- bt$wrmsse
+il <- bt$item_level
+ord <- rev(wr$model)                            # best at the top
+PANELS <- c("WRMSSE (5 origins, t 95% CI)",
+            "Item RMSSE / seasonal naive (bootstrap 95% CI)")
+d1 <- data.frame(panel = PANELS[1], model = wr$model, x = wr$wrmsse, lo = wr$wrmsse_lo, hi = wr$wrmsse_hi)
+d2 <- data.frame(panel = PANELS[2], model = il$model, x = il$rel_rmsse, lo = il$rel_lo, hi = il$rel_hi)
+d <- rbind(d1, d2)
+d$panel <- factor(d$panel, levels = PANELS)
+d$model <- factor(d$model, levels = ord, labels = LABEL[ord])
+d$base <- d$model == LABEL[["SeasonalNaive"]]
+ref <- data.frame(panel = factor(PANELS[2], levels = PANELS), x = 1)
+p <- ggplot(d, aes(x, model)) +
   geom_vline(data = ref, aes(xintercept = x), linetype = "dashed", linewidth = 0.4, colour = "#444444") +
-  geom_errorbarh(data = cv, aes(y = y, xmin = lo, xmax = hi, colour = mode), height = 0.18, linewidth = 0.5) +
-  geom_point(data = cv, aes(x = x, y = y, colour = mode), size = 1.5) +
-  geom_point(data = dots, aes(x = x, y = y, colour = mode), size = 0.75, alpha = 0.5) +
-  geom_segment(data = mn, aes(x = x, xend = x, y = y - 0.14, yend = y + 0.14), linewidth = 0.8,
-               colour = BRIEF_INK) +
-  facet_wrap(~panel, scales = "free") +
-  scale_colour_manual(values = MODE_COL, breaks = unname(MODES)) +
-  scale_y_continuous(breaks = seq_along(methods), labels = function(b) names(yidx)[match(b, yidx)]) +
-  labs(x = NULL, y = NULL) +
-  guides(colour = guide_legend(override.aes = list(size = 1.8, alpha = 1))) +
-  theme_brief(base_size = 8.5, grid = "x") +
-  theme(strip.text = element_text(size = rel(0.92)), strip.clip = "off")
-w <- 0.78 * TEXTW
-save_brief(p, file.path(OUT, "coverage_study.png"), width = w, height = 2.05)
-
-# ---------- CATE diagnostics ----------
-CD <- file.path(RES, "cate")
-meta <- fromJSON(file.path(CD, "cate_meta.json"))
-sc <- read.csv(file.path(CD, "cate_scatter.csv"))
-cal <- read.csv(file.path(CD, "cate_calibration.csv"))
-up <- read.csv(file.path(CD, "uplift_curve.csv"))
-CP <- c(sprintf("%s vs true CATE", meta$best_learner), "Calibration by decile",
-        "Uplift curve (DR scores)")
-SER <- c(meta$best_learner, "truth / oracle", "random targeting")
-lim <- range(sc$true_tau)
-lim2 <- range(c(cal$pred, cal$dr, cal$true)) * c(0.9, 1.05)
-diag_df <- data.frame(panel = CP[c(1, 1, 2, 2)], x = c(lim, lim2), y = c(lim, lim2))
-pts <- data.frame(panel = CP[1], x = sc$true_tau, y = sc$pred)
-calp <- rbind(data.frame(panel = CP[2], series = SER[1], x = cal$pred, y = cal$dr,
-                         lo = cal$dr - 1.96 * cal$dr_se, hi = cal$dr + 1.96 * cal$dr_se),
-              data.frame(panel = CP[2], series = SER[2], x = cal$pred, y = cal$true, lo = NA, hi = NA))
-upl <- rbind(data.frame(panel = CP[3], series = SER[1], x = up$q, y = up$model),
-             data.frame(panel = CP[3], series = SER[2], x = up$q, y = up$oracle),
-             data.frame(panel = CP[3], series = SER[3], x = up$q, y = up$random))
-for (d in c("diag_df", "pts", "calp", "upl")) {
-  tmp <- get(d); tmp$panel <- factor(tmp$panel, levels = CP); assign(d, tmp)
-}
-calp$series <- factor(calp$series, levels = SER); upl$series <- factor(upl$series, levels = SER)
-p <- ggplot() +
-  geom_line(data = diag_df, aes(x, y, group = panel), colour = "#9a9a9a", linewidth = 0.4) +
-  geom_point(data = pts, aes(x, y), colour = NAVY, size = 0.35, alpha = 0.25, stroke = 0) +
-  geom_errorbar(data = calp[!is.na(calp$lo), ], aes(x = x, ymin = lo, ymax = hi), colour = NAVY,
-                width = 0, linewidth = 0.4) +
-  geom_point(data = calp, aes(x, y, colour = series, shape = series), size = 1.2) +
-  geom_line(data = upl, aes(x, y, colour = series, linetype = series), linewidth = 0.6) +
-  facet_wrap(~panel, scales = "free") +
-  scale_colour_manual(values = setNames(c(NAVY, OCHRE, SLATE), SER), breaks = SER, limits = SER) +
-  scale_shape_manual(values = setNames(c(16, 15, 16), SER), breaks = SER, limits = SER) +
-  scale_linetype_manual(values = setNames(c("solid", "22", "13"), SER), breaks = SER, limits = SER) +
-  labs(x = NULL, y = NULL) +
-  theme_brief(base_size = 8, grid = "xy") +
-  theme(panel.spacing = unit(0.8, "lines"))
-w <- 0.78 * TEXTW
-save_brief(p, file.path(OUT, "cate_diagnostics.png"), width = w, height = 1.6)
-
-# ---------- backtest metrics (not used in brief.qmd; kept in sync with the report) ----------
-bt <- read_md_table(REPORT, "model")
-bt$MASE <- as.numeric(bt$MASE); bt$cov <- as.numeric(bt$`80% coverage`)
-bt$model <- factor(bt$model, levels = rev(bt$model))
-BP <- c("MASE (lower is better)", "Empirical 80% interval coverage")
-bl <- rbind(data.frame(panel = BP[1], model = bt$model, v = bt$MASE, lab = sprintf("%.3f", bt$MASE)),
-            data.frame(panel = BP[2], model = bt$model, v = bt$cov, lab = sprintf("%.3f", bt$cov)))
-bl$panel <- factor(bl$panel, levels = BP)
-bref <- data.frame(panel = factor(BP, levels = BP), x = c(1, 0.8))
-p <- ggplot(bl, aes(v, model)) +
-  geom_col(fill = NAVY, width = 0.65) +
-  geom_vline(data = bref, aes(xintercept = x), linetype = "dashed", linewidth = 0.4, colour = "#444444") +
-  geom_text(aes(label = lab), hjust = 1.15, size = 2.6, family = BRIEF_FONT, colour = "white") +
+  geom_errorbar(aes(xmin = lo, xmax = hi, colour = base), width = 0.25, orientation = "y", linewidth = 0.5) +
+  geom_point(aes(colour = base), size = 1.6) +
+  geom_text(data = d[!(d$base & d$panel == PANELS[2]), ], aes(label = sprintf("%.3f", x)), nudge_y = 0.36, size = 2.2, family = BRIEF_FONT,
+            colour = BRIEF_INK) +
   facet_wrap(~panel, scales = "free_x") +
-  scale_x_continuous(expand = expansion(mult = c(0, 0.05))) +
+  scale_colour_manual(values = c(`FALSE` = NAVY, `TRUE` = SLATE), guide = "none") +
   labs(x = NULL, y = NULL) +
-  theme_brief(base_size = 9, grid = "x")
-save_brief(p, file.path(OUT, "backtest_metrics.png"), width = TEXTW, height = 2.5)
+  theme_brief(base_size = 8.5, grid = "x") +
+  theme(strip.text = element_text(size = rel(0.9)))
+save_brief(p, file.path(OUT, "m5_backtest.png"), width = TEXTW, height = 2.35)
 
-# ---------- causal estimates (not used in brief.qmd; kept in sync with the report) ----------
-est$method <- factor(est$method, levels = rev(est$method))
-refs <- data.frame(x = c(TRUE_ATE, TRUE_PLR),
-                   what = c(sprintf("true ATE = %.2f", TRUE_ATE),
-                            sprintf("true PLR-weighted effect = %.2f", TRUE_PLR)))
-p <- ggplot(est, aes(estimate, method)) +
-  geom_vline(data = refs, aes(xintercept = x, linetype = what, colour = what), linewidth = 0.5) +
-  geom_errorbarh(aes(xmin = ci_low, xmax = ci_high), height = 0.25, colour = NAVY, linewidth = 0.5) +
-  geom_point(colour = NAVY, size = 1.6) +
-  scale_colour_manual(values = c(BRICK, OCHRE)) +
-  scale_linetype_manual(values = c("dashed", "22")) +
-  labs(x = "incremental units per promo day (95% CI)", y = NULL) +
-  theme_brief(base_size = 9, grid = "x")
-save_brief(p, file.path(OUT, "causal_estimates.png"), width = TEXTW, height = 2.6)
+# ---------- M5 forecast example (store total) ----------
+fa <- read.csv(file.path(RES, "forecasts_aggregate.csv"))
+fa$date <- as.Date(fa$date)
+tot <- fa[fa$level == "total", ]
+best <- wr$model[wr$model != "Ensemble"][1]
+show <- c("SeasonalNaive", best)
+act <- unique(tot[, c("date", "y")])
+fc <- tot[tot$model %in% show, ]
+fc$model <- factor(fc$model, levels = show, labels = LABEL[show])
+cols <- setNames(c(SLATE, NAVY), LABEL[show])
+p <- ggplot() +
+  geom_ribbon(data = fc[fc$model == LABEL[[best]], ],
+              aes(date, ymin = lo, ymax = hi, group = origin_d), fill = NAVY, alpha = 0.15) +
+  geom_line(data = act, aes(date, y), colour = BRIEF_INK, linewidth = 0.35) +
+  geom_line(data = fc, aes(date, yhat, colour = model, group = interaction(model, origin_d)),
+            linewidth = 0.55) +
+  geom_vline(xintercept = as.Date(unique(tot$date[match(unique(tot$origin_d), tot$origin_d)])) - 1,
+             linetype = "dotted", colour = "#888888", linewidth = 0.35) +
+  scale_colour_manual(values = cols) +
+  scale_x_date(date_labels = "%b %Y", expand = expansion(mult = 0.01)) +
+  labs(x = NULL, y = "units per day") +
+  theme_brief(base_size = 8.5)
+save_brief(p, file.path(OUT, "m5_forecast.png"), width = TEXTW, height = 2.1)
+
+# ---------- lift study ----------
+raw <- read.csv(file.path(RES, "lift_raw.csv"))
+methods <- summ$method
+yidx <- setNames(rev(seq_along(methods)), methods)
+LP <- c("Coverage of the truth (Wilson 95%)", "Error relative to the truth (%)")
+cv <- data.frame(panel = LP[1], y = yidx[summ$method], x = summ$coverage,
+                 lo = summ$coverage_lo, hi = summ$coverage_hi)
+set.seed(1)
+dots <- data.frame(panel = LP[2], x = 100 * (raw$estimate - raw$target) / raw$target,
+                   y = yidx[raw$method] + runif(nrow(raw), -0.18, 0.18))
+mn <- data.frame(panel = LP[2], y = yidx[summ$method], x = summ$rel_bias_pct)
+refl <- data.frame(panel = LP, x = c(0.95, 0))
+for (nm in c("cv", "dots", "mn", "refl")) {
+  tmp <- get(nm); tmp$panel <- factor(tmp$panel, levels = LP); assign(nm, tmp)
+}
+p <- ggplot() +
+  geom_vline(data = refl, aes(xintercept = x), linetype = "dashed", linewidth = 0.4, colour = "#444444") +
+  geom_errorbar(data = cv, aes(y = y, xmin = lo, xmax = hi), width = 0.22, orientation = "y", linewidth = 0.5, colour = NAVY) +
+  geom_point(data = cv, aes(x, y), size = 1.5, colour = NAVY) +
+  geom_point(data = dots, aes(x, y), size = 0.45, alpha = 0.35, colour = NAVY, stroke = 0) +
+  geom_segment(data = mn, aes(x = x, xend = x, y = y - 0.25, yend = y + 0.25), linewidth = 0.8,
+               colour = OCHRE) +
+  facet_wrap(~panel, scales = "free_x") +
+  scale_y_continuous(breaks = seq_along(methods),
+                     labels = function(b) MLAB[names(yidx)[match(b, yidx)]]) +
+  labs(x = NULL, y = NULL) +
+  theme_brief(base_size = 8.5, grid = "x") +
+  theme(strip.text = element_text(size = rel(0.92)))
+save_brief(p, file.path(OUT, "lift_study.png"), width = TEXTW, height = 2.3)
 cat("ok\n")

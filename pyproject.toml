@@ -1,7 +1,7 @@
 [project]
 name = "demand-forecasting-uplift"
 version = "0.1.0"
-description = "Hybrid demand forecasting (Prophet, statsforecast, gradient boosting) and causal uplift estimation (DoWhy, EconML) for promotions."
+description = "Demand forecasting on real M5 (Walmart) sales and a semi-synthetic promotion-lift study with honest causal intervals."
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Reagan Kesseku" }]
@@ -24,6 +24,7 @@ dependencies = [
     "matplotlib>=3.7",
     "statsforecast>=1.7",
     "xgboost>=2.0",
+    "lightgbm>=4.0",
     "prophet>=1.1.5",
     "dowhy>=0.11",
     "econml>=0.15",

@@ -18,3 +18,7 @@ htmlcov/
 Thumbs.db
 *.log
 output/
+data/raw/
+*.part
+output_*.log
+data/derived/
