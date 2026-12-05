@@ -5,6 +5,8 @@
 #   m5_forecast    forecasts_aggregate.csv + backtest_summary.json
 #   lift_study     lift_study.json and lift_raw.csv (`python -m demand_uplift m5-lift`)
 #   confounding    lift_study.json (mean true effect and naive estimate over the replicates)
+#   known_bar      backtest_summary.json + published_m5_reference.csv (official M5 scores from
+#                  Scores and Ranks.xlsx, github.com/Mcompetitions/M5-methods)
 #   architecture   diagram, no data
 
 suppressPackageStartupMessages({
@@ -77,13 +79,13 @@ summ <- lift$summary
 true_eff <- lift$truth$ate
 naive <- true_eff + summ$mean_bias[summ$method == "naive"]
 dag_nodes <- rbind(
-  box("conf", 1.6, 4.2, 6.8, 1.3, "Expected demand\n(recent and last-year sales, price cuts, events, SNAP)", "accent"),
+  box("conf", 2.0, 3.95, 6.0, 1.65, "Expected demand\n(recent and last-year sales,\nprice cuts, events, SNAP)", "accent"),
   box("promo", 0.3, 0.6, 2.8, 1.2, "Promotion\nthis week?"),
   box("units", 6.9, 0.6, 2.8, 1.2, "Units sold")
 )
 dag_nodes$kind <- c("accent", "main", "main")
 dag <- diagram_brief(dag_nodes, NULL, xlim = c(0, 10), ylim = c(0.3, 5.7), size = 2.2) +
-  annotate("segment", x = c(4.4, 5.6), y = 4.2, xend = c(2.4, 7.6), yend = 1.8, colour = BRICK,
+  annotate("segment", x = c(4.4, 5.6), y = 3.95, xend = c(2.4, 7.6), yend = 1.8, colour = BRICK,
            linewidth = 0.7, arrow = arrow(length = unit(0.14, "cm"), type = "closed")) +
   annotate("segment", x = 3.1, y = 1.2, xend = 6.9, yend = 1.2, colour = NAVY, linewidth = 0.9,
            arrow = arrow(length = unit(0.16, "cm"), type = "closed")) +
@@ -94,7 +96,8 @@ dag <- diagram_brief(dag_nodes, NULL, xlim = c(0, 10), ylim = c(0.3, 5.7), size 
            label = c("promos land in\nweeks that would\nsell well anyway", "the same weeks\nsell more\nwithout a promo"))
 BAR_LAB <- c("True\neffect", "Naive\ncomparison")
 bars <- data.frame(what = factor(BAR_LAB, levels = BAR_LAB), value = c(true_eff, naive))
-over <- sprintf("+%.0f%%\ntoo high", 100 * (naive / true_eff - 1))
+# Mean of the per-replicate relative biases, the same figure as the tables (+341%).
+over <- sprintf("+%.0f%%\ntoo high", summ$rel_bias_pct[summ$method == "naive"])
 bar <- ggplot(bars, aes(what, value, fill = what)) +
   geom_col(width = 0.62) +
   geom_text(aes(label = sprintf("%.1f", value)), vjust = -0.45, family = BRIEF_FONT,
@@ -187,4 +190,32 @@ p <- ggplot() +
   theme_brief(base_size = 8.5, grid = "x") +
   theme(strip.text = element_text(size = rel(0.92)))
 save_brief(p, file.path(OUT, "lift_study.png"), width = TEXTW, height = 2.3)
+
+# ---------- known bar: error cut against seasonal naive, this project vs the M5 competition ----------
+pub <- read.csv(file.path(RES, "published_m5_reference.csv"), stringsAsFactors = FALSE)
+pub_sn <- pub$wrmsse[grepl("sNaive", pub$entry)]
+own_sn <- wr$wrmsse[wr$model == "SeasonalNaive"]
+G1 <- "M5 competition (42,840 series)"
+G2 <- "This project (310 series, 5 origins)"
+kb <- data.frame(
+  entry = c("M5 winner", "Best M5 benchmark (ES_bu)", "This project: ensemble",
+            "This project: LightGBM", "This project: AutoETS"),
+  group = c(G1, G1, G2, G2, G2),
+  cut = c(1 - pub$wrmsse[grepl("winner", pub$entry)] / pub_sn,
+          1 - pub$wrmsse[grepl("ES_bu", pub$entry)] / pub_sn,
+          1 - wr$wrmsse[wr$model == "Ensemble"] / own_sn,
+          1 - wr$wrmsse[wr$model == "LightGBM"] / own_sn,
+          1 - wr$wrmsse[wr$model == "AutoETS"] / own_sn))
+kb$entry <- factor(kb$entry, levels = rev(kb$entry))
+kb$group <- factor(kb$group, levels = c(G1, G2))
+p <- ggplot(kb, aes(100 * cut, entry, fill = group)) +
+  geom_col(width = 0.65) +
+  geom_text(aes(label = sprintf("%.0f%%", 100 * cut)), hjust = -0.2, size = 2.4, family = BRIEF_FONT,
+            colour = BRIEF_INK) +
+  scale_fill_manual(values = c(SLATE, NAVY), name = NULL) +
+  scale_x_continuous(limits = c(0, 45), expand = expansion(mult = c(0, 0))) +
+  labs(x = "WRMSSE reduction against seasonal naive (%)", y = NULL) +
+  theme_brief(base_size = 8.5, grid = "x") +
+  theme(legend.position = "top", legend.justification = "left", legend.key.size = unit(0.6, "lines"))
+save_brief(p, file.path(OUT, "known_bar.png"), width = 5.2, height = 1.9)
 cat("ok\n")

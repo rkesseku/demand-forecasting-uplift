@@ -2,9 +2,23 @@
 
 [![CI](https://github.com/rkesseku/demand-forecasting-uplift/actions/workflows/ci.yml/badge.svg)](https://github.com/rkesseku/demand-forecasting-uplift/actions/workflows/ci.yml)
 
+**The problem.** Retail planners need two numbers from the same sales history: how much will sell, and how much a promotion actually added. The second is easy to get wrong, because promotions run in weeks that were going to sell well anyway, so a promoted-versus-unpromoted comparison credits them with demand that was coming regardless.
+
+**Headline.** On real Walmart demand from the M5 competition, with a planted promotion whose true effect is known, the naive comparison said each promotion added **31.3 units per item-week when it added 7.1**, more than four times too much. Cross-fitted AIPW landed **within 2% of the truth**, with 95% intervals that covered it in 96% of 200 replicates. For forecasting, the ensemble **cut error by 30% against seasonal naive** (WRMSSE 0.590 against 0.840) on 310 series over five rolling origins, and conformalized LightGBM intervals covered 80.5% of item-days at a nominal 80%.
+
+**Known bar.** In the M5 competition itself the winner cut seasonal-naive error by 39% (WRMSSE 0.520 against 0.847) and the best statistical benchmark (bottom-up exponential smoothing) by 21% (0.671), from the official [scores file](https://github.com/Mcompetitions/M5-methods). The 30% here sits between the two, but the comparison is indicative only: this project scores one store's 310 best-selling series on 4 levels over 5 origins, while M5 scored 42,840 series on 12 levels in one evaluation window. For promotion lift no public benchmark with a known true effect exists, so the bar is the naive comparison teams use in practice.
+
+![Error cut against seasonal naive: this project against the official M5 scores (indicative only)](docs/brief/figures/known_bar.png)
+
+**Read more.** A two-page summary is in [`docs/brief/brief.pdf`](docs/brief/brief.pdf). Methods, every table and the full results are in the [technical report](docs/brief/technical_report.pdf).
+
+## Technical details
+
+### Overview
+
 Forecasting and promotion-lift estimation on real Walmart sales from the M5 competition. The forecasting part backtests classical, Prophet and global gradient-boosting models over five rolling origins and scores them with M5's own metric. The causal part plants a promotion with a known, heterogeneous effect into real M5 demand, assigns it in a confounded way, and checks whether each estimator recovers the truth and whether its 95% interval really covers it 95% of the time.
 
-## The problem
+### The two questions
 
 Retail teams ask two questions that are usually answered with the same dashboard.
 
@@ -13,7 +27,7 @@ Retail teams ask two questions that are usually answered with the same dashboard
 
 Real sales never reveal the true lift of a promotion, so the causal part uses a semi-synthetic design. The untreated sales, prices, SNAP days and events are real, and only the promotion and its effect are planted, which makes the truth known.
 
-## Data
+### Data
 
 **M5 (Walmart) competition data** ([Makridakis, Spiliotis and Assimakopoulos, 2022](https://doi.org/10.1016/j.ijforecast.2021.11.013)): daily unit sales of 30,490 item-store series in 10 stores across California, Texas and Wisconsin, from 2011-01-29 to 2016-05-22 (1,941 days), with weekly sell prices, SNAP (food-stamp) days and a calendar of sporting, cultural, national and religious events. `scripts/download_m5.sh` fetches the three files used here (about 325 MB) from the [Zenodo mirror](https://zenodo.org/records/10203108) posted by the University of Nicosia, which ran the competition. The data follow the M5 competition terms (non-commercial and academic use). Raw files stay in `data/raw/`, which is gitignored, and only derived results are committed.
 
@@ -21,9 +35,9 @@ Real sales never reveal the true lift of a promotion, so the causal part uses a 
 
 **Causal pool.** The 1,000 California item-store series (stores CA_1 to CA_4) with the highest dollar sales in a 52-week pre-period and a listed price in every week, aggregated to 7-day weeks. The last 104 weeks (2014-05-26 to 2016-05-22) are the study window.
 
-## Results on M5
+### Results on M5
 
-### Forecasting: 5 rolling origins, 28-day horizon, 310 series
+#### Forecasting: 5 rolling origins, 28-day horizon, 310 series
 
 `python -m demand_uplift m5-backtest` (about 2 hours with 4 workers). Origins are days 1801, 1829, 1857, 1885 and 1913, each followed by a 28-day test window, so the last window is the M5 evaluation period. Results: [`docs/results/m5/backtest_summary.json`](docs/results/m5/backtest_summary.json).
 
@@ -62,7 +76,7 @@ What this supports:
 * **Interval calibration differs more than accuracy.** The two global boosters, whose intervals are conformalised on the 56 days before each origin, and AutoETS land at 0.805 to 0.806 coverage of a nominal 80% interval on items. Prophet (0.721) and the ensemble (0.735) under-cover, and averaging interval bounds across models is not a calibrated interval. Seasonal naive over-covers (0.895) because its intervals are wide.
 * Early stopping inside each origin picked 27 to 238 trees for the boosters' point models and 101 to 959 for their quantile models.
 
-### Causal lift: semi-synthetic promotions on real demand
+#### Causal lift: semi-synthetic promotions on real demand
 
 `python -m demand_uplift m5-lift --reps 200 --jobs 4` (about 55 s per replicate per worker). Results: [`docs/results/m5/lift_study.json`](docs/results/m5/lift_study.json), one row per replicate and method in `lift_raw.csv`. Each replicate has 250 series and 26,000 series-weeks, about 24.6% of them promoted. The true average effect is 7.08 units per promoted series-week on average (5.41 to 8.63 across replicates), an 18.0% lift over untreated sales. Promoted weeks carry larger effects, so the effect on the treated is higher (10.34). PLR is scored against the variance-weighted effect it targets (8.65 on average).
 
@@ -88,9 +102,9 @@ What this supports:
 * **The earlier synthetic study failed through bias, not standard errors.** There, the bias of the doubly robust estimators was 3 to 12 standard errors and their intervals covered 0% to 14% of the time ([`docs/synthetic_demo.md`](docs/synthetic_demo.md)). Here the same kind of estimator has a bias of about a tenth of a standard error, so even row-level folds with i.i.d. errors reach 96.5%. Whether intervals cover depends first on the nuisance models removing the confounding bias. Correct clustering matters second.
 * **Effect heterogeneity is only weakly recovered.** A DR-learner fitted on the AIPW scores correlates 0.25 with the true effect on average (out of sample). The planted lift varies only by category, SNAP days and price cuts, and weekly sales noise swamps those differences at this sample size.
 
-## Methods
+### Methods
 
-### Forecasting (`m5.py`, `m5_forecast.py`)
+#### Forecasting (`m5.py`, `m5_forecast.py`)
 
 * **Per-series models** (statsforecast and Prophet, 3 years of history per origin): seasonal naive (m=7), AutoETS (m=7), AutoARIMA with log price, SNAP, event and yearly Fourier regressors, and Prophet with the same regressors. Native 80% intervals.
 * **Global models**: one LightGBM (Tweedie loss) and one XGBoost model across all 310 series. Sales are divided by each series' mean over the year before the first origin, so the store total and one item share a scale. Features are target lags of 28, 35, 42, 49, 56 and 364 days, rolling means and SD of sales shifted by 28 days, calendar terms, log price, price relative to its 52-week max, weekly price change, SNAP, event type, hierarchy level and series code. Every target-derived feature is at least 28 days old, so one model per origin covers the whole horizon without leakage (a test perturbs future sales and checks that the features do not move). The tree count is chosen by early stopping on the 28 days before each training cut-off, then the model is refit on all training rows.
@@ -98,7 +112,7 @@ What this supports:
 * **Ensemble**: mean of AutoETS, AutoARIMA, Prophet, XGBoost and LightGBM forecasts and interval bounds.
 * **Metrics**: RMSSE and WRMSSE as in M5 (scale from the training data after the first non-zero sale), MASE with a seasonal-naive scale over the last 365 days, and empirical coverage of the nominal 80% interval.
 
-### Causal lift (`semisynth.py`)
+#### Causal lift (`semisynth.py`)
 
 * **Untreated outcome**: real weekly sales of each series. A replicate samples 250 of the 1,000 pool series, giving 26,000 series-weeks.
 * **Covariates** (all observed before the week starts): log price relative to the series' pre-period median, last week's price change, SNAP days and event days by type in the week, week-of-year terms, store, category, department, pre-period sales level, recent sales (mean of weeks t-2 to t-5) and sales in the same week a year earlier. The lagged sales are the observed sales, so they include earlier planted promotions, as an analyst would see them.
@@ -107,7 +121,7 @@ What this supports:
 * **Estimators**: naive difference in means, OLS with all covariates, AIPW with LightGBM nuisances, and partialling-out DML (PLR). AIPW is run three ways to isolate what goes wrong in panel data: folds over rows with an i.i.d. standard error (the approach of the earlier synthetic study), folds over series with an i.i.d. standard error, and folds over series with a series-clustered standard error or a percentile bootstrap over series (500 draws). Outcome models predict sales divided by the series' pre-period mean. PLR under heterogeneous effects targets the `e(1-e)`-weighted effect, which is reported as its own truth.
 * **Repeated study**: 200 replicates, each with a fresh sample of series and fresh promotion draws. Coverage is the share of replicates whose 95% interval contains the truth, with a Wilson 95% interval on that share.
 
-## Quick start
+### Quick start
 
 ```bash
 git clone https://github.com/rkesseku/demand-forecasting-uplift.git
@@ -126,7 +140,7 @@ ruff check src tests
 
 The tests use small fake M5 files and a toy weekly pool, so they need neither the download nor a network connection. `m5-lift` checkpoints to `lift_raw.csv` after every replicate. `--start K` resumes from replicate K and `--from-raw` only re-summarises. The original synthetic demo is still available (`python -m demand_uplift report --seed 42`) and is described with its results in [`docs/synthetic_demo.md`](docs/synthetic_demo.md).
 
-## Repository layout
+### Repository layout
 
 ```
 src/demand_uplift/
@@ -142,9 +156,9 @@ docs/brief/       paper-style brief (Quarto/Typst) and R figure script
 tests/            pytest suite, offline
 ```
 
-## Limitations
+### Limitations
 
-* The forecasting subset is one store's 300 best sellers and its aggregates. Intermittent items, which make up most of M5, are not covered, and the WRMSSE here is not comparable with the M5 leaderboard, which uses all 42,840 series on 12 levels.
+* The forecasting subset is one store's 300 best sellers and its aggregates. Intermittent items, which make up most of M5, are not covered, and the WRMSSE here is not directly comparable with the M5 leaderboard, which uses all 42,840 series on 12 levels. The known-bar comparison above uses the error cut against seasonal naive and is indicative only.
 * Five origins give wide intervals for WRMSSE, so the ranking among the top four models is not conclusive.
 * In the lift study only the promotion is synthetic. Its assignment depends only on observed covariates, so unconfoundedness holds by construction, and the effect is additive with no stock-outs, cannibalisation or pull-forward. Real promotions break all of these.
 * The lift study's coverage results hold for this design and sample size (250 series per replicate). They show which interval construction is valid for panel data, not that any estimator would recover real promotion effects.

@@ -1,0 +1,4 @@
+entry,wrmsse,series,levels,source
+M5 winner (YJ_STU),0.5204381930360308,42840,12,"Scores and Ranks.xlsx, sheet Accuracy-Top50 (AL), column Avg; https://github.com/Mcompetitions/M5-methods"
+Best M5 benchmark (ES_bu),0.670980959605081,42840,12,"Scores and Ranks.xlsx, sheet Accuracy-Benchmarks (AL), column Avg; https://github.com/Mcompetitions/M5-methods"
+M5 seasonal naive (sNaive),0.8470173528438624,42840,12,"Scores and Ranks.xlsx, sheet Accuracy-Benchmarks (AL), column Avg; https://github.com/Mcompetitions/M5-methods"

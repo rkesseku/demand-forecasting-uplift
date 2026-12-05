@@ -1,0 +1,226 @@
+---
+bibliography: references.bib
+csl: apa.csl
+citeproc: true
+link-citations: true
+link-bibliography: true
+linkcolor: "#1f4e9e"
+format:
+  typst:
+    papersize: us-letter
+    margin: {x: 1in, top: 1in, bottom: 0.95in}
+    fontsize: 10.5pt
+    mainfont: "Libertinus Serif"
+    section-numbering: "1.1"
+    toc: false
+---
+
+```{=typst}
+#set text(font: "Libertinus Serif", size: 10.5pt, hyphenate: true, lang: "en")
+#set par(justify: true, leading: 0.6em, spacing: 0.95em, first-line-indent: (amount: 1.2em, all: false))
+#show raw: set text(font: "DejaVu Sans Mono", size: 8.6pt)
+#show link: set text(fill: rgb("#1a3d7c"))
+#show cite: set text(fill: rgb("#1a3d7c"))
+#show <refs>: set par(hanging-indent: 0.5in, first-line-indent: 0pt, justify: false)
+#set bibliography(title: "References")
+#show bibliography: set text(size: 9.5pt)
+#show bibliography: set par(justify: false)
+// Headings: black, numbered, compact
+#show heading: set text(fill: black)
+#show heading.where(level: 1): it => block(above: 1.35em, below: 0.7em)[#set text(size: 12pt, weight: "bold"); #it]
+#show heading.where(level: 2): it => block(above: 1.1em, below: 0.55em)[#set text(size: 10.5pt, weight: "bold", style: "italic"); #it]
+#show heading.where(level: 3): it => block(above: 0.9em, below: 0.4em)[#set text(size: 10.5pt, weight: "regular", style: "italic"); #it]
+// Booktabs tables, captions above tables and below figures, 9.5pt captions with bold labels
+#set table.hline(stroke: 0.5pt)
+#show table: it => box(stroke: (top: 0.9pt, bottom: 0.9pt), it)
+#show table: set text(size: 9.3pt)
+#show table: set par(justify: false)
+#show figure.where(kind: table): set figure.caption(position: top)
+#show figure.caption: set text(size: 9.3pt)
+#show figure.caption: set par(justify: true, first-line-indent: 0pt)
+#show figure.caption: it => context [#strong[#it.supplement~#it.counter.display(it.numbering).] #it.body]
+#set figure(gap: 0.8em)
+#show figure: set block(above: 1.3em, below: 1.3em)
+#set list(indent: 0.9em, body-indent: 0.5em)
+#set enum(indent: 0.9em, body-indent: 0.5em)
+// Running head from page 2, centered page number
+#set page(
+  header: context { if counter(page).get().first() > 1 [
+    #set text(size: 8.5pt, fill: rgb("#555555"))
+    #smallcaps[R. Kesseku] #h(1fr) #emph[Demand Forecasting and Promotion Uplift]
+    #v(-0.55em) #line(length: 100%, stroke: 0.4pt + rgb("#999999"))
+  ] },
+  numbering: "1",
+  footer: context {
+    set text(size: 8.5pt)
+    if counter(page).get().first() == 1 {
+      line(length: 28%, stroke: 0.4pt + rgb("#999999"))
+      v(-0.4em)
+      text(fill: rgb("#444444"))[Code, data and reproduction steps: #link("https://github.com/rkesseku/demand-forecasting-uplift")[github.com/rkesseku/demand-forecasting-uplift]]
+      v(-0.1em)
+    }
+    align(center, counter(page).display("1"))
+  },
+)
+#let keyresults(body) = block(width: 100%, inset: (x: 10pt, y: 8pt), stroke: (top: 0.6pt, bottom: 0.6pt), above: 1em, below: 1.2em)[
+  #set text(size: 9.6pt)
+  #set par(first-line-indent: 0pt, justify: false)
+  #text(weight: "bold", size: 9.6pt)[Key results] \
+  #body
+]
+// Title block
+#align(center)[
+  #set par(justify: false, first-line-indent: 0pt)
+  #v(0.2em)
+  #text(size: 16.5pt, weight: "bold")[Demand Forecasting and Causal Promotion Uplift]
+  #v(0.35em)
+  #text(size: 11.5pt, style: "italic")[Forecast what will sell, then measure what a promotion actually caused]
+  #v(0.9em)
+  #text(size: 11pt)[Reagan Kesseku, Ph.D.]
+  #v(0.15em)
+  #text(size: 9.5pt, style: "italic")[Technical report. The two-page summary is brief.pdf in the same folder.]
+  #v(0.2em)
+]
+#v(0.6em)
+#pad(x: 0.45in)[
+  #set text(size: 9.6pt)
+  #set par(first-line-indent: 0pt, justify: true)
+  #align(center)[#text(weight: "bold", size: 9.6pt)[Abstract]]
+  #v(-0.2em)
+  Retail teams need two answers from the same sales data: how much they will sell, and what a promotion truly added. I test both on real Walmart sales from the M5 competition. For forecasting, I backtest seasonal naive, AutoETS, AutoARIMA, Prophet and two global gradient-boosting models over five rolling 28-day origins on 310 series from one store. The ensemble reaches a WRMSSE of 0.590 against 0.840 for seasonal naive, and the conformalized boosters give 80% intervals that cover 0.805 of item-days. For promotion lift, real sales cannot reveal the true effect, so I plant a promotion with a known, heterogeneous effect into real weekly demand and assign it in weeks that would sell well anyway. Over 200 replicates the naive comparison is more than four times the true effect. Cross-fitted AIPW is within 2% of the truth, and its 95% intervals cover the truth in 96% of replicates, or 99.5% with series-clustered errors. The earlier synthetic study's intervals failed because of bias, not standard errors.
+  #v(0.3em)
+  #emph[Keywords:] demand forecasting, M5, causal inference, double machine learning, cluster-robust inference, semi-synthetic evaluation
+]
+```
+
+```{=typst}
+#keyresults[
+- Forecasting on M5 (CA_1, 310 series, 5 origins): ensemble WRMSSE 0.590 (95% CI 0.525 to 0.654) against 0.840 for seasonal naive, better at all 5 origins
+- Conformalized LightGBM and XGBoost: 80% intervals cover 0.805 and 0.806 of item-days
+- Semi-synthetic lift on real M5 demand (200 replicates): naive estimate +341% too high, AIPW bias -1.6%, 95% coverage 0.960 (i.i.d. SE) and 0.995 (series-clustered SE)
+- Stack: Python, statsforecast, Prophet, LightGBM, XGBoost, scikit-learn, statsmodels, R/ggplot2, pytest
+]
+```
+
+# The problem
+
+Retail and operations teams ask two different questions that are usually answered with the same dashboard.
+
+1. **How much will we sell?** This is a forecasting problem. It is judged on out-of-sample accuracy and on whether the stated uncertainty can be trusted.
+2. **What did the promotion cause?** This is a causal problem, and it is the harder one. Promotions are not handed out at random. They run in weeks that are expected to sell well, so comparing promoted with unpromoted weeks gives the promotion credit for sales that would have happened anyway.
+
+Expected demand raises both the chance of a promotion and the number of units sold (@fig-conf). An earlier version of this project used fully synthetic data and found that the 95% intervals of its best causal estimators almost never contained the true effect. This version moves both questions onto real data and finds out why.
+
+![Why a plain promoted versus unpromoted comparison misleads, and how large the error is in the semi-synthetic M5 study (averages over 200 replicates).](figures/confounding.png){#fig-conf width=66%}
+
+# Data and approach
+
+## M5 data
+
+The M5 competition data [@makridakis2022m5] hold daily unit sales of 30,490 Walmart item-store series in 10 stores, from January 2011 to May 2016, with weekly prices, SNAP (food-stamp) days and an event calendar. A script downloads the three files used here from a public mirror, and the raw files are never committed.
+
+* **Forecasting subset.** Store CA_1, its 300 items with the highest dollar sales in the 28 days before the first forecast origin, and the store total, 3 categories and 6 departments above them. That gives 310 daily series on four levels. Choosing items with pre-origin data keeps the test period out of the selection. These are best sellers with few zero days, so the results say nothing about intermittent items.
+* **Causal pool.** The 1,000 California item-store series with the highest pre-period dollar sales and a price in every week, summed to weeks. The last 104 weeks, from May 2014 to May 2016, are the study window.
+
+## Architecture
+
+![Architecture: the M5 files feed a forecasting track (top) and a semi-synthetic causal track (bottom).](figures/architecture.png){#fig-arch width=70%}
+
+The package has three new modules for the real-data work (`m5.py`, `m5_forecast.py`, `semisynth.py`) next to the original synthetic demo, and a pytest suite of 40 tests that run offline on small fake M5 files. Two commands reproduce the results: `python -m demand_uplift m5-backtest` and `python -m demand_uplift m5-lift`.
+
+# Methods and design decisions
+
+## Forecasting
+
+I compare a seasonal-naive baseline, AutoETS, AutoARIMA [@hyndman2008] with price, SNAP, event and Fourier regressors, Prophet [@taylor2018] with the same regressors, and two global models trained across all 310 series: LightGBM [@ke2017lightgbm] and XGBoost [@chen2016xgboost]. An ensemble averages all models except the baseline.
+
+* **One scale for all levels.** The global models predict each series' sales divided by its mean over the year before the first origin, so the store total and a single item can share one model.
+* **Leakage-safe features.** Every feature built from sales is at least 28 days old, the length of the horizon, so one model per origin forecasts the full 28 days. A test perturbs future sales and checks that the features do not change.
+* **Rolling origins.** Five origins, 28 days apart. The last test window is the M5 evaluation period.
+* **M5's metric.** RMSSE scales each series' error by the error of a naive forecast in its own history. WRMSSE weights series by recent dollar sales and gives each of the four levels equal weight.
+* **Calibrated intervals.** The boosters' 10% and 90% quantile models are conformalized [@romano2019cqr] on the 56 days before each origin. The other models use their native 80% intervals.
+
+## Causal lift on real demand
+
+Real sales never reveal what a promotion caused, so I use a semi-synthetic design. Real weekly sales are the outcome without promotion. Each week, a promotion is switched on with a probability that rises with recent sales, sales a year earlier, a real price cut, event days and SNAP days, so promotions land in weeks that would sell well anyway. The planted effect is a share of the series' local demand level: 8% plus 10 points for food, up to 6 points for SNAP days and 6 points in weeks with a price cut. The target is the average effect in units per promoted series-week. Each replicate samples 250 series (26,000 series-weeks), and the study runs 200 replicates.
+
+* **Naive difference and OLS.** The first ignores confounding, the second adjusts linearly.
+* **AIPW** [@robins1994] with LightGBM nuisance models, run three ways to isolate the failure of the earlier study. (a) Folds over rows and an independent-rows standard error, as before. (b) Folds over series, so a series never appears in both the training and prediction folds. (c) Folds over series with a series-clustered standard error [@cameron2015cluster], or a bootstrap that resamples whole series.
+* **Partialling-out DML** [@chernozhukov2018] with series folds and clustered errors. With varying effects it targets a variance-weighted average, so I score it against that average.
+
+# Results
+
+## Forecast accuracy on M5
+
+| Model | WRMSSE | 95% CI | Origins better | Item RMSSE rel. to naive | Item 80% coverage |
+|------------------|---------|----------------|--------|--------------|-----------|
+| Ensemble | **0.590** | [0.525, 0.654] | 5/5 | **0.770** | 0.735 |
+| LightGBM (global) | 0.605 | [0.538, 0.673] | 5/5 | 0.782 | **0.805** |
+| XGBoost (global) | 0.608 | [0.555, 0.661] | 5/5 | 0.785 | 0.806 |
+| AutoETS | 0.640 | [0.546, 0.734] | 5/5 | 0.783 | **0.805** |
+| Prophet | 0.673 | [0.573, 0.773] | 4/5 | 0.840 | 0.721 |
+| Seasonal naive | 0.840 | [0.621, 1.059] | | 1 | 0.895 |
+| AutoARIMA (with regressors) | 0.842 | [0.692, 0.993] | 2/5 | 0.821 | 0.780 |
+
+: Forecast accuracy on store CA_1 (310 series, 5 rolling origins, 28-day horizon). WRMSSE intervals are t intervals over the 5 origins. "Origins better" counts origins where the model beats seasonal naive. Item columns average 300 items. Bold marks the lowest error and coverage closest to 0.80. {#tbl-bt}
+
+![Left: WRMSSE per model with t 95% intervals over 5 origins. Right: item-level RMSSE relative to seasonal naive with bootstrap 95% intervals over 300 items (dashed line: no improvement).](figures/m5_backtest.png){#fig-bt width=100%}
+
+All models except AutoARIMA beat seasonal naive, and the ensemble, both boosters and AutoETS do so at every origin, with WRMSSE about 0.20 to 0.25 lower. With five origins the intervals overlap, so the top four are not separable. AutoARIMA with regressors helps on items but is much worse on the store total, categories and departments, which carry three quarters of the WRMSSE weight, and ends level with the baseline. Interval quality differs more than accuracy. The conformalized boosters and AutoETS cover 0.805 to 0.806 of item-days at a nominal 0.80, while Prophet (0.721) and the ensemble (0.735) under-cover. Averaging interval bounds across models does not give a calibrated interval.
+
+
+## Promotion lift with known truth
+
+Across 200 replicates the true average effect is 7.08 units per promoted series-week (5.41 to 8.63 across replicates), an 18.0% lift over untreated sales, and 24.6% of series-weeks are promoted.
+
+| Method | Mean bias | RMSE | SE / SD | 95% coverage [Wilson 95%] | Width |
+|--------------------------------------|-----------------|--------|---------|----------------------|--------|
+| Naive difference, clustered SE | +24.18 (+341%) | 24.45 | 1.28 | 0.000 [0.000, 0.019] | 18.05 |
+| OLS, clustered SE | +6.83 (+96%) | 6.95 | 1.43 | 0.000 [0.000, 0.019] | 7.27 |
+| AIPW, row folds, i.i.d. SE | **-0.05** (-0.6%) | 0.83 | 1.08 | 0.965 [0.930, 0.983] | 3.52 |
+| AIPW, series folds, i.i.d. SE | -0.11 (-1.6%) | 0.93 | **0.99** | **0.960** [0.923, 0.980] | 3.60 |
+| AIPW, series folds, clustered SE | -0.11 (-1.6%) | 0.93 | 1.25 | 0.995 [0.972, 0.999] | 4.52 |
+| AIPW, series bootstrap | -0.11 (-1.6%) | 0.93 | 1.23 | 0.995 [0.972, 0.999] | 4.46 |
+| PLR-DML, clustered SE | -0.04 (-0.4%) | 0.54 | 1.74 | 1.000 [0.981, 1.000] | 3.69 |
+
+: Semi-synthetic promotion study on real M5 weekly demand, 200 replicates of 250 series. Bias is in units per promoted series-week, with the mean share of the truth in brackets. SE / SD divides the mean reported standard error by the actual spread of the errors (1 is honest). PLR is scored against the variance-weighted effect it targets (8.65). Bold: smallest bias, most honest standard error and coverage closest to 0.95. {#tbl-lift}
+
+![Left: share of the 200 replicates whose 95% interval contains the truth, with Wilson 95% bands (dashed line at 0.95). Right: each replicate's error as a percentage of the truth, with the mean marked in orange.](figures/lift_study.png){#fig-lift width=100%}
+
+Confounding is severe on real demand. The naive comparison is more than four times the truth and linear adjustment still nearly doubles it, and neither interval ever covers. With flexible nuisance models, AIPW is within 2% of the truth, its errors fall on both sides (positive in 43% of replicates), and its plain interval covers 96% of the time with a standard error that matches the real spread of the errors.
+
+Clustering by series, or bootstrapping whole series, widens the interval by about a quarter and lifts coverage to 99.5%. PLR's clustered interval covers every replicate. The likely reason is the estimand. It is each replicate's own average effect, so differences in effect size between the sampled series are fixed, yet a clustered variance counts them as noise. The clustered intervals are therefore valid but conservative here, which is the safer side to err on when errors may be correlated within a series.
+
+**Why the earlier intervals failed.** In the earlier synthetic study the doubly robust estimators were biased by 3 to 12 standard errors and covered the truth in 0% to 14% of data sets. Here the same kind of estimator is biased by about a tenth of a standard error, so even folds over rows with independent-rows errors cover 96.5% of the time. Coverage depends first on the nuisance models removing the confounding bias, and only then on clustering the errors correctly. The row-level effects are recovered only weakly. A DR-learner on the AIPW scores correlates 0.25 with the true effect, because the planted lift varies little relative to weekly sales noise.
+
+# What this means in practice
+
+A team that reads promotion lift off a promoted versus unpromoted comparison would, in this design, credit promotions with more than four times the sales they caused, and a linear regression would still double it. Flexible adjustment with cross-fitting recovers the average effect, and its intervals can be quoted when they are built with series-level folds and clustered errors, accepting that they may be somewhat wide. On the forecasting side, a global gradient-boosting model with conformalized intervals matched the best accuracy and was the best-calibrated choice. The ensemble was slightly more accurate but its averaged intervals under-covered.
+
+The project also shows how I approach this work. It names the estimand, tests interval coverage against a known truth on real data rather than asserting it, and separates the two possible causes of a coverage failure, bias and standard errors, before choosing a fix.
+
+# Limitations and next steps
+
+* The forecasting subset is one store's best sellers and their aggregates. Intermittent items, most of M5, are left out, and the WRMSSE is not directly comparable with the M5 leaderboard, which scores 42,840 series on 12 levels. The brief compares the error cut against seasonal naive with the official M5 scores, as an indicative bar only.
+* Five origins leave wide intervals, so the ranking among the top four forecasters is not settled.
+* Only the promotion is synthetic. Its assignment depends on observed covariates alone and its effect is additive, so the study has no hidden confounders, stock-outs, cannibalization or pull-forward of demand. It shows which intervals are valid for panel data, not that the estimators recover real promotion effects.
+
+**Next steps.** Extend the backtest to all ten stores and intermittent items, add a hidden confounder and demand pull-forward to the lift design to see how far the intervals degrade, and test the estimators on promotions with a real experimental benchmark.
+
+# How to run it
+
+```
+git clone https://github.com/rkesseku/demand-forecasting-uplift.git
+cd demand-forecasting-uplift
+pip install -e ".[dev]"
+bash scripts/download_m5.sh                     # about 325 MB, kept out of git
+python -m demand_uplift m5-backtest --jobs 4    # about 2 hours
+python -m demand_uplift m5-lift --reps 200 --jobs 4
+Rscript docs/brief/make_figures.R               # figures for this report and the brief
+pytest -q
+```
+
+# References {.unnumbered}
+
+::: {#refs}
+:::
