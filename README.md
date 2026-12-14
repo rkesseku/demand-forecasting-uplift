@@ -99,7 +99,7 @@ What this supports:
 * **Confounding is severe on real demand.** The naive comparison is more than four times the truth (+341% on average), and linear adjustment still nearly doubles it (+96%). Neither interval ever covers the truth.
 * **With flexible nuisance models the doubly robust estimators are close to unbiased and their intervals reach nominal coverage.** AIPW's mean bias is -0.6% to -1.6% of the truth, and errors are positive in 43% of replicates, so there is no systematic drift. Its i.i.d. intervals cover 96.0% to 96.5% of the time and their standard error matches the real spread of the errors (SE / SD 0.99 to 1.08).
 * **Series-robust intervals are valid but conservative here.** Clustering by series or bootstrapping whole series raises the standard error by about a quarter and coverage to 99.5%. PLR's clustered interval covers every replicate, with a standard error 1.74 times the real spread. The likely reason is the estimand: it is the replicate's own average effect, so differences in effect size between the sampled series are fixed, yet a clustered variance counts them as noise. The clustered intervals are the safe choice when errors may be correlated within series, at the cost of width.
-* **The earlier synthetic study failed through bias, not standard errors.** There, the bias of the doubly robust estimators was 3 to 12 standard errors and their intervals covered 0% to 14% of the time ([`docs/synthetic_demo.md`](docs/synthetic_demo.md)). Here the same kind of estimator has a bias of about a tenth of a standard error, so even row-level folds with i.i.d. errors reach 96.5%. Whether intervals cover depends first on the nuisance models removing the confounding bias. Correct clustering matters second.
+* **Coverage fails through bias, not standard errors.** In the fully synthetic companion benchmark, the bias of the doubly robust estimators was 3 to 12 standard errors and their intervals covered 0% to 14% of the time ([`docs/synthetic_demo.md`](docs/synthetic_demo.md)). Here the same kind of estimator has a bias of about a tenth of a standard error, so even row-level folds with i.i.d. errors reach 96.5%. Whether intervals cover depends first on the nuisance models removing the confounding bias. Correct clustering matters second.
 * **Effect heterogeneity is only weakly recovered.** A DR-learner fitted on the AIPW scores correlates 0.25 with the true effect on average (out of sample). The planted lift varies only by category, SNAP days and price cuts, and weekly sales noise swamps those differences at this sample size.
 
 ### Methods
@@ -118,7 +118,7 @@ What this supports:
 * **Covariates** (all observed before the week starts): log price relative to the series' pre-period median, last week's price change, SNAP days and event days by type in the week, week-of-year terms, store, category, department, pre-period sales level, recent sales (mean of weeks t-2 to t-5) and sales in the same week a year earlier. The lagged sales are the observed sales, so they include earlier planted promotions, as an analyst would see them.
 * **Confounded assignment**: each week a promotion is switched on with probability `sigmoid(a + 1.2 recent + 0.8 last_year + 1.0 price_cut + 0.35 event_days + 0.15 snap_days + store shift + 0.3 log level)`, clipped to [0.03, 0.85], with `a` set so that about a quarter of series-weeks are promoted. Promotions therefore land in weeks that would sell well anyway.
 * **Known heterogeneous effect**: `tau = lift x mu`, where `mu` is a centred 5-week mean of the real sales and `lift` is 8% plus 10 points for FOODS, up to 6 points for SNAP days and 6 points in weeks with a real price cut. Observed sales are `Y = Y0 + D tau`. The estimand is the replicate's average effect `mean(tau)` in units per promoted series-week.
-* **Estimators**: naive difference in means, OLS with all covariates, AIPW with LightGBM nuisances, and partialling-out DML (PLR). AIPW is run three ways to isolate what goes wrong in panel data: folds over rows with an i.i.d. standard error (the approach of the earlier synthetic study), folds over series with an i.i.d. standard error, and folds over series with a series-clustered standard error or a percentile bootstrap over series (500 draws). Outcome models predict sales divided by the series' pre-period mean. PLR under heterogeneous effects targets the `e(1-e)`-weighted effect, which is reported as its own truth.
+* **Estimators**: naive difference in means, OLS with all covariates, AIPW with LightGBM nuisances, and partialling-out DML (PLR). AIPW is run three ways to isolate what goes wrong in panel data: folds over rows with an i.i.d. standard error (the usual default), folds over series with an i.i.d. standard error, and folds over series with a series-clustered standard error or a percentile bootstrap over series (500 draws). Outcome models predict sales divided by the series' pre-period mean. PLR under heterogeneous effects targets the `e(1-e)`-weighted effect, which is reported as its own truth.
 * **Repeated study**: 200 replicates, each with a fresh sample of series and fresh promotion draws. Coverage is the share of replicates whose 95% interval contains the truth, with a Wilson 95% interval on that share.
 
 ### Quick start
@@ -138,7 +138,7 @@ pytest -q
 ruff check src tests
 ```
 
-The tests use small fake M5 files and a toy weekly pool, so they need neither the download nor a network connection. `m5-lift` checkpoints to `lift_raw.csv` after every replicate. `--start K` resumes from replicate K and `--from-raw` only re-summarises. The original synthetic demo is still available (`python -m demand_uplift report --seed 42`) and is described with its results in [`docs/synthetic_demo.md`](docs/synthetic_demo.md).
+The tests use small fake M5 files and a toy weekly pool, so they need neither the download nor a network connection. `m5-lift` checkpoints to `lift_raw.csv` after every replicate. `--start K` resumes from replicate K and `--from-raw` only re-summarises. A fully synthetic demo with a known data-generating process (`python -m demand_uplift report --seed 42`) is described with its results in [`docs/synthetic_demo.md`](docs/synthetic_demo.md).
 
 ### Repository layout
 
@@ -148,7 +148,7 @@ src/demand_uplift/
   m5_forecast.py  rolling-origin backtest on M5: per-series + global models, CQR, RMSSE/WRMSSE
   semisynth.py    weekly pool, confounded promotion simulator, AIPW/PLR with series folds,
                   clustered and bootstrap intervals, repeated study
-  data.py, features.py, forecast.py, causal.py, report.py   original synthetic demo
+  data.py, features.py, forecast.py, causal.py, report.py   fully synthetic companion benchmark
   cli.py          python -m demand_uplift {m5-backtest, m5-lift, generate, backtest, causal, coverage, report}
 scripts/          download_m5.sh
 docs/results/m5/  backtest and lift-study results (JSON, CSV)

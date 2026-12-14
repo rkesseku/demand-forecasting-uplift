@@ -87,7 +87,7 @@ format:
   #set par(first-line-indent: 0pt, justify: true)
   #align(center)[#text(weight: "bold", size: 9.6pt)[Abstract]]
   #v(-0.2em)
-  Retail teams need two answers from the same sales data: how much they will sell, and what a promotion truly added. I test both on real Walmart sales from the M5 competition. For forecasting, I backtest seasonal naive, AutoETS, AutoARIMA, Prophet and two global gradient-boosting models over five rolling 28-day origins on 310 series from one store. The ensemble reaches a WRMSSE of 0.590 against 0.840 for seasonal naive, and the conformalized boosters give 80% intervals that cover 0.805 of item-days. For promotion lift, real sales cannot reveal the true effect, so I plant a promotion with a known, heterogeneous effect into real weekly demand and assign it in weeks that would sell well anyway. Over 200 replicates the naive comparison is more than four times the true effect. Cross-fitted AIPW is within 2% of the truth, and its 95% intervals cover the truth in 96% of replicates, or 99.5% with series-clustered errors. The earlier synthetic study's intervals failed because of bias, not standard errors.
+  Retail teams need two answers from the same sales data: how much they will sell, and what a promotion truly added. I test both on real Walmart sales from the M5 competition. For forecasting, I backtest seasonal naive, AutoETS, AutoARIMA, Prophet and two global gradient-boosting models over five rolling 28-day origins on 310 series from one store. The ensemble reaches a WRMSSE of 0.590 against 0.840 for seasonal naive, and the conformalized boosters give 80% intervals that cover 0.805 of item-days. For promotion lift, real sales cannot reveal the true effect, so I plant a promotion with a known, heterogeneous effect into real weekly demand and assign it in weeks that would sell well anyway. Over 200 replicates the naive comparison is more than four times the true effect. Cross-fitted AIPW is within 2% of the truth, and its 95% intervals cover the truth in 96% of replicates, or 99.5% with series-clustered errors. In a fully synthetic companion benchmark the same estimators' intervals failed, and the cause was bias, not standard errors.
   #v(0.3em)
   #emph[Keywords:] demand forecasting, M5, causal inference, double machine learning, cluster-robust inference, semi-synthetic evaluation
 ]
@@ -109,7 +109,7 @@ Retail and operations teams ask two different questions that are usually answere
 1. **How much will we sell?** This is a forecasting problem. It is judged on out-of-sample accuracy and on whether the stated uncertainty can be trusted.
 2. **What did the promotion cause?** This is a causal problem, and it is the harder one. Promotions are not handed out at random. They run in weeks that are expected to sell well, so comparing promoted with unpromoted weeks gives the promotion credit for sales that would have happened anyway.
 
-Expected demand raises both the chance of a promotion and the number of units sold (@fig-conf). An earlier version of this project used fully synthetic data and found that the 95% intervals of its best causal estimators almost never contained the true effect. This version moves both questions onto real data and finds out why.
+Expected demand raises both the chance of a promotion and the number of units sold (@fig-conf). On fully synthetic data, where the true effect is known, the 95% intervals of the best causal estimators almost never contained it. This report moves both questions onto real data and finds out why.
 
 ![Why a plain promoted versus unpromoted comparison misleads, and how large the error is in the semi-synthetic M5 study (averages over 200 replicates).](figures/confounding.png){#fig-conf width=66%}
 
@@ -126,7 +126,7 @@ The M5 competition data [@makridakis2022m5] hold daily unit sales of 30,490 Walm
 
 ![Architecture: the M5 files feed a forecasting track (top) and a semi-synthetic causal track (bottom).](figures/architecture.png){#fig-arch width=70%}
 
-The package has three new modules for the real-data work (`m5.py`, `m5_forecast.py`, `semisynth.py`) next to the original synthetic demo, and a pytest suite of 40 tests that run offline on small fake M5 files. Two commands reproduce the results: `python -m demand_uplift m5-backtest` and `python -m demand_uplift m5-lift`.
+The package has three modules for the real-data work (`m5.py`, `m5_forecast.py`, `semisynth.py`) next to a synthetic demo, and a pytest suite of 40 tests that run offline on small fake M5 files. Two commands reproduce the results: `python -m demand_uplift m5-backtest` and `python -m demand_uplift m5-lift`.
 
 # Methods and design decisions
 
@@ -145,7 +145,7 @@ I compare a seasonal-naive baseline, AutoETS, AutoARIMA [@hyndman2008] with pric
 Real sales never reveal what a promotion caused, so I use a semi-synthetic design. Real weekly sales are the outcome without promotion. Each week, a promotion is switched on with a probability that rises with recent sales, sales a year earlier, a real price cut, event days and SNAP days, so promotions land in weeks that would sell well anyway. The planted effect is a share of the series' local demand level: 8% plus 10 points for food, up to 6 points for SNAP days and 6 points in weeks with a price cut. The target is the average effect in units per promoted series-week. Each replicate samples 250 series (26,000 series-weeks), and the study runs 200 replicates.
 
 * **Naive difference and OLS.** The first ignores confounding, the second adjusts linearly.
-* **AIPW** [@robins1994] with LightGBM nuisance models, run three ways to isolate the failure of the earlier study. (a) Folds over rows and an independent-rows standard error, as before. (b) Folds over series, so a series never appears in both the training and prediction folds. (c) Folds over series with a series-clustered standard error [@cameron2015cluster], or a bootstrap that resamples whole series.
+* **AIPW** [@robins1994] with LightGBM nuisance models, run three ways to separate bias from standard-error problems. (a) Folds over rows and an independent-rows standard error. (b) Folds over series, so a series never appears in both the training and prediction folds. (c) Folds over series with a series-clustered standard error [@cameron2015cluster], or a bootstrap that resamples whole series.
 * **Partialling-out DML** [@chernozhukov2018] with series folds and clustered errors. With varying effects it targets a variance-weighted average, so I score it against that average.
 
 # Results
@@ -191,7 +191,7 @@ Confounding is severe on real demand. The naive comparison is more than four tim
 
 Clustering by series, or bootstrapping whole series, widens the interval by about a quarter and lifts coverage to 99.5%. PLR's clustered interval covers every replicate. The likely reason is the estimand. It is each replicate's own average effect, so differences in effect size between the sampled series are fixed, yet a clustered variance counts them as noise. The clustered intervals are therefore valid but conservative here, which is the safer side to err on when errors may be correlated within a series.
 
-**Why the earlier intervals failed.** In the earlier synthetic study the doubly robust estimators were biased by 3 to 12 standard errors and covered the truth in 0% to 14% of data sets. Here the same kind of estimator is biased by about a tenth of a standard error, so even folds over rows with independent-rows errors cover 96.5% of the time. Coverage depends first on the nuisance models removing the confounding bias, and only then on clustering the errors correctly. The row-level effects are recovered only weakly. A DR-learner on the AIPW scores correlates 0.25 with the true effect, because the planted lift varies little relative to weekly sales noise.
+**Bias, not standard errors, decides coverage.** In the fully synthetic companion benchmark the doubly robust estimators were biased by 3 to 12 standard errors and covered the truth in 0% to 14% of data sets. Here the same kind of estimator is biased by about a tenth of a standard error, so even folds over rows with independent-rows errors cover 96.5% of the time. Coverage depends first on the nuisance models removing the confounding bias, and only then on clustering the errors correctly. The row-level effects are recovered only weakly. A DR-learner on the AIPW scores correlates 0.25 with the true effect, because the planted lift varies little relative to weekly sales noise.
 
 # What this means in practice
 

@@ -1,6 +1,6 @@
 # Synthetic demo: methods and results
 
-This page keeps the original synthetic-data analysis that the project started with. It is a fast sanity check with a fully known data-generating process. The main results on real M5 data are in the [README](../README.md). Numbers below come from `python -m demand_uplift report --seed 42` and `python -m demand_uplift coverage --seed 42 --n-seeds 50 --modes fixed,es`.
+This page is a fully synthetic companion benchmark. It is a fast sanity check with a fully known data-generating process. The main results on real M5 data are in the [README](../README.md). Numbers below come from `python -m demand_uplift report --seed 42` and `python -m demand_uplift coverage --seed 42 --n-seeds 50 --modes fixed,es`.
 
 ## Methods
 
@@ -21,7 +21,7 @@ Promotions are more likely when expected demand is high and in some stores, so t
 
 * **Baselines and classical models:** weekly seasonal naive and AutoETS (m=7). AutoARIMA uses promo, log-price, holiday and yearly Fourier regressors (a SARIMAX-style model), and Prophet uses the same regressors.
 * **Global gradient boosting:** one XGBoost model across all series, fit on `log1p(units)`. Features are calendar terms, store/product codes, future-known covariates (planned promo, price, holiday) and target lags/rolling statistics. For forecast horizon *h*, every target-derived feature is shifted by **at least h days**: `lag_h, lag_{h+7}, lag_{h+14}, lag_{h+28}, lag_364`, and rolling mean/std computed on `y` shifted by *h*. A row at date *t* therefore never sees `y` after `t-h`, so one direct prediction per horizon step is leak-free. A test perturbs all future targets and asserts that features of rows up to `origin + h` do not change.
-* **XGBoost tree count:** chosen by early stopping inside each rolling origin. The model is first trained on data up to 28 days before its training cut-off, with early stopping (patience 50, at most 2,000 trees) on those last 28 days, then refit on all training rows with the selected count. Only data dated before the forecast origin is used (a test scrambles every target after the origin and checks that the forecast is unchanged). `--no-xgb-es` restores the original fixed 300 trees.
+* **XGBoost tree count:** chosen by early stopping inside each rolling origin. The model is first trained on data up to 28 days before its training cut-off, with early stopping (patience 50, at most 2,000 trees) on those last 28 days, then refit on all training rows with the selected count. Only data dated before the forecast origin is used (a test scrambles every target after the origin and checks that the forecast is unchanged). `--no-xgb-es` uses a fixed 300 trees instead.
 * **Intervals:** classical models and Prophet use their native 80% intervals. XGBoost uses 10%/90% quantile models, then **conformalised quantile regression**: with calibration scores `E_i = max(lo_i - y_i, y_i - hi_i)` on a trailing 56-day window, the interval is widened by the `ceil((n+1)(1-alpha))/n` empirical quantile of `E`.
 * **Ensemble:** mean of AutoETS, AutoARIMA, Prophet and XGBoost point forecasts and interval bounds.
 * **Backtest:** rolling origin (4 origins, 28-day step, 14-day horizon). Metrics: `MASE = MAE / MAE_in-sample seasonal-naive(m=7)`, `sMAPE = 100 * mean(2|y-yhat| / (|y|+|yhat|))`, empirical coverage and mean width of the nominal 80% interval. The per-series models are scored on a fixed set of 6 series. XGBoost is trained globally on all series and scored on the same 6.
@@ -57,7 +57,7 @@ All numbers below were produced by `python -m demand_uplift report --seed 42` on
 
 Models that see the promo and price regressors (Prophet, AutoARIMA, XGBoost) cut MASE by more than half relative to the seasonal-naive baseline (0.956) and by roughly 45% relative to AutoETS, which cannot use them. Prophet is the most accurate model in this setup. The ensemble over-covers slightly because averaging interval bounds widens them. With only 4 origins x 6 series (336 held-out points per model), the coverage figures are noisy and the ranking among the top three models is not statistically conclusive. Prophet's interval coverage also moves between reruns (0.774 to 0.789 in four runs here) because its uncertainty sampling is not seeded.
 
-**XGBoost early stopping** ([`docs/results/xgb_early_stopping.json`](results/xgb_early_stopping.json)). Early stopping picked 485 to 712 trees for the point model (and 630 to 1,111 for the quantile models), more than the old fixed 300, but accuracy barely moved:
+**XGBoost early stopping** ([`docs/results/xgb_early_stopping.json`](results/xgb_early_stopping.json)). Early stopping picked 485 to 712 trees for the point model (and 630 to 1,111 for the quantile models), more than a fixed budget of 300, but accuracy barely moved:
 
 | XGBoost run (seed 42) | MASE | sMAPE (%) | 80% coverage | mean width |
 |---|---|---|---|---|
@@ -66,7 +66,7 @@ Models that see the promo and price regressors (Prophet, AutoARIMA, XGBoost) cut
 | fixed 300 trees, 1 thread | 0.427 | 10.626 | 0.774 | 33.672 |
 | early stopping, 1 thread | 0.420 | 10.517 | 0.777 | 26.706 |
 
-MASE improves by 0.002 (2 threads) and 0.007 (1 thread). Changing only the thread count moves it by the same 0.002 to 0.007, though, because XGBoost's histogram sums depend on the thread count. sMAPE also moves in opposite directions in the two pairs. Early stopping therefore does not measurably improve point accuracy here, although its intervals are about 20% narrower at similar coverage. The previous README value (MASE 0.419) came from an earlier run with the previous `n_jobs=4` setting and does not reproduce at 2 threads. The main table is the current 2-thread run with early stopping.
+MASE improves by 0.002 (2 threads) and 0.007 (1 thread). Changing only the thread count moves it by the same 0.002 to 0.007, though, because XGBoost's histogram sums depend on the thread count. sMAPE also moves in opposite directions in the two pairs. Early stopping therefore does not measurably improve point accuracy here, although its intervals are about 20% narrower at similar coverage. The main table is the current 2-thread run with early stopping.
 
 ![backtest metrics](backtest_metrics.png)
 
@@ -92,7 +92,7 @@ Reading this honestly:
 * Constant-effect `LinearDML` estimates 29.9. That is close to the `Var(D|X)`-weighted effect of 28.6, which is what it actually targets. With heterogeneous effects, "the DML coefficient" is a weighted average and not the ATE.
 * On this one seed, only the causal forest's 95% CI covers the true ATE. A single draw cannot establish coverage, so the next section repeats the whole estimation over 50 data seeds. That study confirms that the intervals of the other estimators under-cover badly.
 * Standard errors also assume independent rows. Real promo data has serial correlation and would need clustered errors.
-* Early-stopped nuisances (`--nuisance es`) are clearly better (next section), but the seed-42 table keeps the default fixed budget so that it stays comparable with earlier versions of this README. With early stopping, seed 42 gives LinearDML-het 24.28, DRLearner 24.39 and AIPW 24.62 (biases +0.29 to +0.63), but their CIs still miss the truth.
+* Early-stopped nuisances (`--nuisance es`) are clearly better (next section), but the seed-42 table keeps the default fixed budget so that it matches the coverage study's default arm. With early stopping, seed 42 gives LinearDML-het 24.28, DRLearner 24.39 and AIPW 24.62 (biases +0.29 to +0.63), but their CIs still miss the truth.
 
 ### Coverage across 50 data seeds
 
@@ -138,7 +138,7 @@ The X-learner recovers the true CATE best (correlation 0.949). In the decile cal
 
 ### DoWhy refutation (6,000-row subsample)
 
-The graph has 10 nodes, and all eight observed covariates are common causes of promo and demand. The backdoor estimand gives 35.480 with propensity-score stratification and 31.137 via DoWhy's EconML `LinearDML` bridge on the same subsample. The stratification uses a logistic propensity model that cannot capture the nonlinear confounding. It is there to illustrate DoWhy's default estimators and is not meant as a competitive estimate. The bridge is not seeded, so its value varies slightly between runs (an earlier run gave 31.351).
+The graph has 10 nodes, and all eight observed covariates are common causes of promo and demand. The backdoor estimand gives 35.480 with propensity-score stratification and 31.137 via DoWhy's EconML `LinearDML` bridge on the same subsample. The stratification uses a logistic propensity model that cannot capture the nonlinear confounding. It is there to illustrate DoWhy's default estimators and is not meant as a competitive estimate. The bridge is not seeded, so its value varies slightly between runs.
 
 | refuter | new effect | p-value |
 |---|---|---|
