@@ -72,7 +72,7 @@ format:
 #align(center)[
   #set par(justify: false, first-line-indent: 0pt)
   #v(0.1em)
-  #text(size: 16.5pt, weight: "bold")[What Did the Promotion Really Sell?]
+  #text(size: 16.5pt, weight: "bold", hyphenate: false)[Demand Forecasting and Causal Inference: What Did the Promotion Really Sell?]
   #v(0.3em)
   #text(size: 11.5pt, style: "italic")[Demand forecasting and promotion lift on real Walmart sales from the M5 competition]
   #v(0.7em)
